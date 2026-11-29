@@ -2,8 +2,8 @@ name: Scheduled Cloud Security Remediation Audit
 
 on:
   schedule:
-    # Business hours audit: 08:45 and 14:45 UTC (15:45 & 21:45 Asia/Ho_Chi_Minh) Monday to Friday
-    - cron: '45 8,14 * * 1-5'
+    # Daily audit: 08:45 and 14:45 UTC (15:45 & 21:45 Asia/Ho_Chi_Minh) 7 days a week
+    - cron: '45 8,14 * * *'
   workflow_dispatch:
 
 permissions:
