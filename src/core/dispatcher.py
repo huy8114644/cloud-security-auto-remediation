@@ -19,11 +19,15 @@ class RemediationDispatcher:
         self, dry_run: bool = False, remediators: list[BaseRemediator] | None = None
     ) -> None:
         self.dry_run = dry_run
-        self.remediators = remediators or [
-            IAMRemediator(dry_run=dry_run),
-            S3Remediator(dry_run=dry_run),
-            HostWorkloadRemediator(dry_run=dry_run),
-        ]
+        self.remediators = (
+            remediators
+            if remediators is not None
+            else [
+                IAMRemediator(dry_run=dry_run),
+                S3Remediator(dry_run=dry_run),
+                HostWorkloadRemediator(dry_run=dry_run),
+            ]
+        )
         self.notifier = SecurityAlertNotifier(dry_run=dry_run)
 
     def dispatch(self, finding: SecurityFinding) -> RemediationResult:
