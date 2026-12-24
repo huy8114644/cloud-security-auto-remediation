@@ -51,7 +51,7 @@ jobs:
           from datetime import datetime, timezone
           from pathlib import Path
 
-          source_commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          source_commit = subprocess.check_output(['git', 'log', '-1', '--format=%H', '--', '.', ':(exclude)reports/**'], text=True).strip()
           output = Path('soar-test.log')
           raw = output.read_bytes() if output.exists() else b''
           code = int(os.environ.get('VALIDATION_EXIT_CODE', '1'))
