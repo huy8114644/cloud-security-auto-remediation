@@ -26,7 +26,7 @@ flowchart LR
 
 CI enforces Ruff, mypy and mocked tests. Its Gitleaks command suppresses failures with `|| true`, and Trivy findings use advisory default exit behavior. A successful CI run does not establish that either security scan found no issues; the local `make scan` target fails on findings.
 
-The separate scheduled `daily-remediation-simulation.yml` workflow runs the sample and still commits a digest with fixed processed/remediated counts and a compliance label. Those numbers are not measured AWS actions or validated compliance results.
+The scheduled `daily-remediation-simulation.yml` workflow records source-commit-keyed local validation evidence from Ruff, mypy and pytest. It does not claim AWS actions, event transport, production remediation or compliance results.
 
 ## Scope and implementation limits
 
