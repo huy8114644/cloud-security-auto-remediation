@@ -16,7 +16,7 @@ class HostWorkloadRemediator(BaseRemediator):
         return finding.resource_type in ["AWS::EC2::Instance", "K8s::Pod"]
 
     def remediate(self, finding: SecurityFinding) -> RemediationResult:
-        actions_taken = []
+        actions_taken: list[str] = []
         resource_id = finding.resource_id
 
         if self.dry_run:
@@ -31,10 +31,20 @@ class HostWorkloadRemediator(BaseRemediator):
 
         try:
             if finding.resource_type == "AWS::EC2::Instance":
-                if self.client:
-                    self.client.modify_instance_attribute(
-                        InstanceId=resource_id, Groups=["sg-quarantine-isolated"]
+                if self.client is None:
+                    logger.error(
+                        f"Cannot isolate EC2 instance {resource_id}: no AWS client configured"
                     )
+                    return RemediationResult(
+                        finding_id=finding.id,
+                        remediator=self.__class__.__name__,
+                        status=RemediationStatus.FAILED,
+                        actions_taken=["Skipped EC2 isolation: no AWS client configured"],
+                        details={"error": "No EC2 client configured for live remediation"},
+                    )
+                self.client.modify_instance_attribute(
+                    InstanceId=resource_id, Groups=["sg-quarantine-isolated"]
+                )
                 actions_taken.append(
                     f"Isolated EC2 instance {resource_id} into Quarantine Security Group"
                 )
