@@ -1,8 +1,9 @@
-# Cloud Security Auto-Remediation
+# Cloud Security Auto-Remediation (Agentic SOAR + Policy Gate)
 
 [![CI](https://github.com/huy8114644/cloud-security-auto-remediation/actions/workflows/ci.yml/badge.svg)](https://github.com/huy8114644/cloud-security-auto-remediation/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/huy8114644/cloud-security-auto-remediation/badge)](https://scorecard.dev/viewer/?uri=github.com/huy8114644/cloud-security-auto-remediation)
 
-A synchronous Python SOAR prototype that validates normalized findings, chooses handlers and formats incident cards. The local demo models IAM/S3 decisions without changing AWS. This is a library and sample runner, not a production webhook service.
+A strongly-typed Python 3.12 **Agentic SOAR & SARIF Triage Engine** with a **Deterministic Blast-Radius Policy Gate** (`src/core/policy_gate.py`) and MITRE ATT&CK alert triager (`src/triage/ai_triage.py`). AI or alert-driven remediation proposals are never allowed to bypass action allowlists, idempotency keys, or human-in-the-loop production approval gates.
 
 ## Architecture
 
@@ -24,15 +25,16 @@ flowchart LR
   Review -. future integration .-> Runtime[External event runner]
 ```
 
-CI enforces Ruff, mypy and mocked tests. Its Gitleaks command suppresses failures with `|| true`, and Trivy findings use advisory default exit behavior. A successful CI run does not establish that either security scan found no issues; the local `make scan` target fails on findings.
+CI enforces Ruff, strict Mypy (`src/`), Pytest with coverage (`tests/` including offline adversarial triage & PolicyGate tests), Gitleaks SARIF, Trivy Container SARIF, and on `main` publishes a Cosign Keyless OIDC signed image with SLSA build provenance to `ghcr.io/huy8114644/cloud-security-auto-remediation`.
 
-The scheduled `daily-remediation-simulation.yml` workflow records source-commit-keyed local validation evidence from Ruff, mypy and pytest. It does not claim AWS actions, event transport, production remediation or compliance results.
+The scheduled `daily-remediation-simulation.yml` workflow publishes a GitHub Job Summary and 30-day validation artifact without creating noisy git commits. Live AWS account credentials and network webhooks remain intentionally decoupled behind injected clients and dry-run defaults.
 
 ## Scope and implementation limits
 
 | Component | Current scope |
 |---|---|
-| `src/core/` | Pydantic models and synchronous dispatcher; no AsyncIO/event bus |
+| `src/core/` | Pydantic v2 models, synchronous dispatcher, and `RemediationPolicyGate` (allowlist + blast-radius + prod human approval) |
+| `src/triage/` | `SarifAndAlertTriager` — SARIF 2.1.0 & cloud alert MITRE ATT&CK mapping gated by `RemediationPolicyGate` |
 | `iam.py` | Injected client can call `update_access_key`; quarantine policy text is not an API call |
 | `s3.py` | Injected client can block public access; encryption is described, not applied |
 | `ec2_k8s.py` | EC2 example uses placeholder SG; Pod isolation/forensics are descriptive |

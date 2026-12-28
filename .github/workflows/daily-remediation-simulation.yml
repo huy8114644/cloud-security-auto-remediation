@@ -1,4 +1,4 @@
-name: Scheduled SOAR Validation Evidence
+name: Scheduled SOAR Validation Audit
 
 on:
   schedule:
@@ -6,18 +6,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  soar-evidence:
-    name: Record SOAR local validation evidence
+  soar-validation:
+    name: Lint, typecheck & SOAR regression suite
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -27,62 +24,31 @@ jobs:
       - name: Install development dependencies
         run: python -m pip install -e '.[dev]'
 
-      - name: Run local validation
+      - name: Run SOAR validation suite
         id: validation
-        continue-on-error: true
         shell: bash
         run: |
-          set +e
-          make lint typecheck test > soar-test.log 2>&1
-          code=$?
-          set -e
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          exit "$code"
+          set -o pipefail
+          make lint typecheck test 2>&1 | tee soar-test.log
 
-      - name: Write evidence report
-        env:
-          VALIDATION_EXIT_CODE: ${{ steps.validation.outputs.exit_code }}
+      - name: Publish job summary
+        if: always()
         run: |
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          import subprocess
-          from datetime import datetime, timezone
-          from pathlib import Path
+          {
+            echo "## Scheduled SOAR Validation Summary"
+            echo ""
+            echo "- **Outcome:** \`${{ steps.validation.outcome }}\`"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+            echo ""
+            echo '```text'
+            tail -n 30 soar-test.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          source_commit = subprocess.check_output(['git', 'log', '-1', '--format=%H', '--', '.', ':(exclude)reports/**'], text=True).strip()
-          output = Path('soar-test.log')
-          raw = output.read_bytes() if output.exists() else b''
-          code = int(os.environ.get('VALIDATION_EXIT_CODE', '1'))
-          report = {
-              'schema_version': 1,
-              'evidence_type': 'soar_local_validation',
-              'synthetic': True,
-              'status': 'passed' if code == 0 else 'failed',
-              'checked_at': datetime.now(timezone.utc).isoformat(),
-              'repository': 'cloud-security-auto-remediation',
-              'source_commit': source_commit,
-              'tool': 'Ruff, mypy and pytest',
-              'command': 'make lint typecheck test',
-              'exit_code': code,
-              'output_sha256': hashlib.sha256(raw).hexdigest() if raw else None,
-              'output_excerpt': raw.decode('utf-8', errors='replace')[-4000:],
-              'limitations': ['Dry-run/local fixtures only', 'No AWS action, event transport or remediation is asserted'],
-          }
-          path = Path('reports') / f'automation-check-{source_commit}.json'
-          path.parent.mkdir(parents=True, exist_ok=True)
-          path.write_text(json.dumps(report, indent=2) + '\n')
-          PY
-
-      - name: Commit evidence when source changed
-        run: |
-          git config user.name "GitHub Actions"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/
-          if git diff --cached --quiet; then
-            echo "Evidence already exists for this source commit"
-          else
-            git commit -m "ci(evidence): record SOAR validation result $(git rev-parse --short HEAD)"
-            git push origin main
-          fi
+      - name: Upload validation log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soar-validation-log
+          path: soar-test.log
+          retention-days: 30
